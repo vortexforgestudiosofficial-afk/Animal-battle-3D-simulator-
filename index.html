@@ -1,0 +1,795 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>3D Animal Revolt Arena</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  body { margin: 0; background: #cfd8dc; color: #fff; font-family: 'Segoe UI', sans-serif; overflow: hidden; touch-action: none; }
+
+  #topHud {
+    position: absolute; top: 8px; left: 8px; right: 8px; z-index: 30;
+    display: flex; justify-content: space-between; align-items: center; gap: 6px; pointer-events: none;
+  }
+  #topHud > * { pointer-events: auto; }
+  .pill {
+    background: rgba(15, 23, 42, 0.88); backdrop-filter: blur(6px);
+    padding: 7px 11px; border-radius: 10px; font-size: 12px; font-weight: 700;
+    border: 1px solid rgba(255,255,255,0.2); color: #fff; cursor: pointer;
+  }
+  #startBtn {
+    background: linear-gradient(180deg, #f97316, #c2410c); color: #fff;
+    font-weight: 800; font-size: 14px; letter-spacing: 1px; padding: 9px 22px;
+    border-radius: 11px; border: 2px solid #fed7aa;
+    box-shadow: 0 4px 0 #7c2d12, 0 6px 14px rgba(0,0,0,0.35); cursor: pointer;
+  }
+  #startBtn.running {
+    background: linear-gradient(180deg, #22c55e, #15803d); border-color: #bbf7d0;
+    box-shadow: 0 4px 0 #14532d, 0 6px 14px rgba(0,0,0,0.35);
+  }
+
+  #quickRow {
+    position: absolute; top: 52px; left: 8px; right: 8px; z-index: 30;
+    display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; pointer-events: none;
+  }
+  #quickRow > * { pointer-events: auto; }
+  .teamToggle {
+    padding: 7px 12px; border-radius: 9px; border: 2px solid transparent;
+    font-size: 12px; font-weight: 800; color: #fff; cursor: pointer;
+  }
+  .t1Btn { background: #dc2626; }
+  .t2Btn { background: #0284c7; }
+  .teamToggle.active { border-color: #fde047; box-shadow: 0 0 10px rgba(250,204,21,0.75); }
+  .actBtn {
+    background: #334155; color: #fff; border: 1px solid #475569;
+    padding: 7px 10px; border-radius: 9px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+
+  #bottomDock {
+    position: absolute; bottom: 0; left: 0; right: 0; z-index: 30;
+    background: rgba(15, 23, 42, 0.94); backdrop-filter: blur(8px);
+    border-top: 1px solid rgba(255,255,255,0.2); padding: 6px 8px 10px;
+  }
+  #dockTabs { display: flex; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+  .dockMainBtn {
+    flex: 1; padding: 8px; border-radius: 9px; border: 1px solid #475569;
+    background: #1e293b; color: #f8fafc; font-size: 12px; font-weight: 800; cursor: pointer;
+  }
+  .dockMainBtn.open { background: #f59e0b; color: #111827; border-color: #fde68a; }
+
+  #animalDrawer, #groundDrawer { display: none; }
+  #animalDrawer.show, #groundDrawer.show { display: block; }
+
+  #catRow { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 6px; }
+  .catBtn {
+    flex: 0 0 auto; padding: 5px 10px; border-radius: 7px; border: 1px solid #475569;
+    background: #0f172a; color: #cbd5e1; font-size: 11px; font-weight: 700; cursor: pointer;
+  }
+  .catBtn.active { background: #38bdf8; color: #0f172a; border-color: #bae6fd; }
+
+  #animalGrid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+    max-height: 136px; overflow-y: auto; padding-top: 2px;
+  }
+  .aniCard {
+    background: linear-gradient(180deg, #1e293b, #0f172a);
+    border: 1px solid #334155; border-radius: 9px; padding: 7px 6px;
+    text-align: center; cursor: pointer;
+  }
+  .aniCard:active { transform: scale(0.96); border-color: #facc15; }
+  .aniName { font-size: 11.5px; font-weight: 800; color: #f8fafc; }
+  .aniStat { font-size: 9.5px; color: #94a3b8; margin-top: 2px; }
+
+  #groundRow { display: flex; gap: 6px; overflow-x: auto; padding: 4px 0; }
+  .gBtn {
+    flex: 0 0 auto; padding: 8px 12px; border-radius: 8px; border: 1px solid #475569;
+    background: #1e293b; color: #fff; font-size: 11.5px; font-weight: 700; cursor: pointer;
+  }
+  .gBtn.active { background: #f59e0b; color: #111827; border-color: #fde68a; }
+</style>
+</head>
+<body>
+
+<div id="topHud">
+  <div class="pill" id="counts">Team 1: 0 | Team 2: 0</div>
+  <button id="startBtn" onclick="toggleBattle()">START</button>
+  <button class="pill" onclick="resetCam()">Reset View</button>
+</div>
+
+<div id="quickRow">
+  <button id="btnT1" class="teamToggle t1Btn active" onclick="selectTeam(1)">Team 1 (Red)</button>
+  <button id="btnT2" class="teamToggle t2Btn" onclick="selectTeam(2)">Team 2 (Blue)</button>
+  <button class="actBtn" onclick="demoBattle()">Demo 6v6</button>
+  <button class="actBtn" onclick="clearAll()">Clear</button>
+</div>
+
+<div id="bottomDock">
+  <div id="dockTabs">
+    <button id="tabAnimals" class="dockMainBtn open" onclick="toggleDrawer('animals')">Animals List (24 Cats)</button>
+    <button id="tabGrounds" class="dockMainBtn" onclick="toggleDrawer('grounds')">Grounds (5)</button>
+    <button class="dockMainBtn" style="flex:0.45" onclick="toggleDrawer('none')">Hide</button>
+  </div>
+
+  <div id="animalDrawer" class="show">
+    <div id="catRow"></div>
+    <div id="animalGrid"></div>
+  </div>
+
+  <div id="groundDrawer">
+    <div id="groundRow">
+      <button class="gBtn active" onclick="setGround('grass', this)">Grassland Island</button>
+      <button class="gBtn" onclick="setGround('jurassic', this)">Jurassic Jungle</button>
+      <button class="gBtn" onclick="setGround('devil', this)">Devil's Lava</button>
+      <button class="gBtn" onclick="setGround('desert', this)">Desert Canyon</button>
+      <button class="gBtn" onclick="setGround('atlantis', this)">Atlantis Ice</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script>
+const CATEGORIES = {
+  "01. Theropod Dinos": [
+    { id: "trex", name: "Tyrannosaurus", hp: 290, spd: 0.056, dmg: 1.4, rng: 2.5, c1: 0xb91c1c, c2: 0x7f1d1d, belly: 0xfca5a5, body: "biped", crests: true, scale: 1.25 },
+    { id: "giga", name: "Giganotosaurus", hp: 310, spd: 0.054, dmg: 1.45, rng: 2.6, c1: 0x991b1b, c2: 0x450a0a, belly: 0xf87171, body: "biped", spines: true, scale: 1.3 },
+    { id: "allo", name: "Allosaurus", hp: 245, spd: 0.064, dmg: 1.25, rng: 2.4, c1: 0xd97706, c2: 0x78350f, belly: 0xfde68a, body: "biped", horn: 2, scale: 1.15 },
+    { id: "carno", name: "Carnotaurus", hp: 235, spd: 0.072, dmg: 1.2, rng: 2.3, c1: 0xc2410c, c2: 0x7c2d12, belly: 0xffedd5, body: "biped", horn: 2, scale: 1.12 },
+    { id: "raptor", name: "Velociraptor", hp: 170, spd: 0.084, dmg: 0.95, rng: 2.1, c1: 0x65a30d, c2: 0x365314, belly: 0xd9f99d, body: "biped", scale: 0.98 }
+  ],
+  "02. Armored Dinos": [
+    { id: "tricera", name: "Triceratops", hp: 330, spd: 0.052, dmg: 1.35, rng: 2.6, c1: 0x0369a1, c2: 0x0c4a6e, belly: 0x7dd3fc, body: "quad", horn: 3, armor: true, scale: 1.22 },
+    { id: "stego", name: "Stegosaurus", hp: 315, spd: 0.045, dmg: 1.25, rng: 2.6, c1: 0x4d7c0f, c2: 0x1a2e05, belly: 0xbef264, body: "quad", spines: true, scale: 1.2 },
+    { id: "ankylo", name: "Ankylosaurus", hp: 375, spd: 0.04, dmg: 1.4, rng: 2.5, c1: 0x92400e, c2: 0x451a03, belly: 0xfde68a, body: "quad", armor: true, scale: 1.2 },
+    { id: "pachy", name: "Pachycephalosaur", hp: 250, spd: 0.062, dmg: 1.25, rng: 2.3, c1: 0x7e22ce, c2: 0x3b0764, belly: 0xe9d5ff, body: "biped", armor: true, scale: 1.08 },
+    { id: "spino", name: "Spinosaurus", hp: 325, spd: 0.052, dmg: 1.45, rng: 2.7, c1: 0x0f766e, c2: 0x115e59, belly: 0x99f6e4, body: "biped", spines: true, scale: 1.28 }
+  ],
+  "03. Big Cats": [
+    { id: "lion", name: "War Lion", hp: 225, spd: 0.072, dmg: 1.15, rng: 2.3, c1: 0xd97706, c2: 0x78350f, belly: 0xfef3c7, body: "quad", mane: true, scale: 1.12 },
+    { id: "tiger", name: "Royal Tiger", hp: 220, spd: 0.076, dmg: 1.2, rng: 2.3, c1: 0xea580c, c2: 0x1c1917, belly: 0xffedd5, body: "quad", scale: 1.12 },
+    { id: "saber", name: "Sabertooth", hp: 235, spd: 0.075, dmg: 1.3, rng: 2.3, c1: 0xca8a04, c2: 0x422006, belly: 0xfef08a, body: "quad", tusks: true, scale: 1.14 },
+    { id: "panther", name: "Shadow Panther", hp: 205, spd: 0.082, dmg: 1.15, rng: 2.2, c1: 0x1e293b, c2: 0x090d16, belly: 0x64748b, body: "quad", scale: 1.08 },
+    { id: "jaguar", name: "Jungle Jaguar", hp: 210, spd: 0.078, dmg: 1.15, rng: 2.2, c1: 0xeab308, c2: 0x3f2e09, belly: 0xfef9c3, body: "quad", scale: 1.08 }
+  ],
+  "04. Heavy Mammals": [
+    { id: "rhino", name: "Armored Rhino", hp: 340, spd: 0.062, dmg: 1.3, rng: 2.5, c1: 0x475569, c2: 0x1e293b, belly: 0xcbd5e1, body: "quad", horn: 1, armor: true, scale: 1.22 },
+    { id: "hippo", name: "Battle Hippo", hp: 335, spd: 0.052, dmg: 1.35, rng: 2.5, c1: 0x6b21a8, c2: 0x3b0764, belly: 0xe9d5ff, body: "quad", scale: 1.24 },
+    { id: "boar", name: "Razor Boar", hp: 240, spd: 0.07, dmg: 1.2, rng: 2.3, c1: 0x57534e, c2: 0x292524, belly: 0xd6d3d1, body: "quad", tusks: true, scale: 1.1 },
+    { id: "buffalo", name: "Iron Buffalo", hp: 310, spd: 0.058, dmg: 1.25, rng: 2.5, c1: 0x292524, c2: 0x0c0a09, belly: 0x78716c, body: "quad", horn: 2, scale: 1.18 },
+    { id: "camel", name: "War Camel", hp: 255, spd: 0.06, dmg: 1.1, rng: 2.4, c1: 0xc29b61, c2: 0x7c5d32, belly: 0xf5e6c8, body: "quad", crests: true, scale: 1.14 }
+  ],
+  "05. Apes & Bears": [
+    { id: "gorilla", name: "Silverback", hp: 280, spd: 0.058, dmg: 1.3, rng: 2.4, c1: 0x334155, c2: 0x0f172a, belly: 0x94a3b8, body: "ape", scale: 1.18 },
+    { id: "grizzly", name: "Grizzly Bear", hp: 295, spd: 0.055, dmg: 1.3, rng: 2.4, c1: 0x78350f, c2: 0x451a03, belly: 0xd6d3d1, body: "ape", scale: 1.2 },
+    { id: "polar", name: "Polar Beast", hp: 300, spd: 0.058, dmg: 1.35, rng: 2.4, c1: 0xe2e8f0, c2: 0x94a3b8, belly: 0xffffff, body: "ape", scale: 1.22 },
+    { id: "baboon", name: "Mandrill Brute", hp: 215, spd: 0.074, dmg: 1.1, rng: 2.2, c1: 0x0284c7, c2: 0x991b1b, belly: 0xfde047, body: "ape", scale: 1.05 },
+    { id: "panda", name: "Armor Panda", hp: 285, spd: 0.05, dmg: 1.25, rng: 2.4, c1: 0xf8fafc, c2: 0x0f172a, belly: 0xe2e8f0, body: "ape", scale: 1.16 }
+  ],
+  "06. Wolves & Canines": [
+    { id: "wolf", name: "Dire Wolf", hp: 185, spd: 0.082, dmg: 1.0, rng: 2.1, c1: 0x64748b, c2: 0x1e293b, belly: 0xe2e8f0, body: "quad", scale: 1.06 },
+    { id: "fenrir", name: "Fenrir Hound", hp: 245, spd: 0.084, dmg: 1.25, rng: 2.3, c1: 0x334155, c2: 0x7c2d12, belly: 0xf97316, body: "quad", crests: true, scale: 1.16 },
+    { id: "hyena", name: "Laughing Hyena", hp: 190, spd: 0.078, dmg: 1.05, rng: 2.1, c1: 0xa16207, c2: 0x292524, belly: 0xfef08a, body: "quad", scale: 1.04 },
+    { id: "jackal", name: "Desert Jackal", hp: 175, spd: 0.085, dmg: 0.95, rng: 2.1, c1: 0xd97706, c2: 0x92400e, belly: 0xfde68a, body: "quad", scale: 1.0 },
+    { id: "cerberus", name: "Hellhound", hp: 260, spd: 0.076, dmg: 1.3, rng: 2.4, c1: 0x7f1d1d, c2: 0x1c1917, belly: 0xef4444, body: "quad", horn: 2, scale: 1.18 }
+  ],
+  "07. Fire Dragons": [
+    { id: "firedrag", name: "Inferno Dragon", hp: 240, spd: 0.052, dmg: 1.05, rng: 7.8, ranged: "fire", c1: 0xdc2626, c2: 0x7f1d1d, belly: 0xfbbf24, body: "biped", wings: true, crests: true, scale: 1.2 },
+    { id: "magmadrag", name: "Magma Wyrm", hp: 265, spd: 0.05, dmg: 1.15, rng: 7.5, ranged: "fire", c1: 0xea580c, c2: 0x431407, belly: 0xfef08a, body: "biped", wings: true, spines: true, scale: 1.24 },
+    { id: "golddrag", name: "Solar Dragon", hp: 280, spd: 0.055, dmg: 1.2, rng: 8.2, ranged: "fire", c1: 0xeab308, c2: 0x854d0e, belly: 0xfef9c3, body: "biped", wings: true, crests: true, scale: 1.26 },
+    { id: "ashdrag", name: "Ash Drake", hp: 225, spd: 0.058, dmg: 1.0, rng: 7.4, ranged: "fire", c1: 0x4b5563, c2: 0x111827, belly: 0xf97316, body: "biped", wings: true, scale: 1.15 },
+    { id: "phoenix", name: "Flame Phoenix", hp: 215, spd: 0.068, dmg: 1.1, rng: 7.6, ranged: "fire", c1: 0xf97316, c2: 0xb91c1c, belly: 0xfef08a, body: "biped", wings: true, crests: true, scale: 1.12 }
+  ],
+  "08. Ice & Storm Drakes": [
+    { id: "icedrag", name: "Frost Dragon", hp: 240, spd: 0.052, dmg: 1.05, rng: 7.8, ranged: "ice", c1: 0x0284c7, c2: 0x0c4a6e, belly: 0xe0f2fe, body: "biped", wings: true, crests: true, scale: 1.2 },
+    { id: "glacier", name: "Glacier Drake", hp: 270, spd: 0.048, dmg: 1.1, rng: 7.6, ranged: "ice", c1: 0x38bdf8, c2: 0x1e3a8a, belly: 0xffffff, body: "biped", wings: true, armor: true, scale: 1.24 },
+    { id: "thundrag", name: "Storm Dragon", hp: 250, spd: 0.056, dmg: 1.1, rng: 8.0, ranged: "bolt", c1: 0x7e22ce, c2: 0x3b0764, belly: 0xfef08a, body: "biped", wings: true, crests: true, scale: 1.22 },
+    { id: "skywyvern", name: "Sky Wyvern", hp: 220, spd: 0.064, dmg: 1.0, rng: 7.8, ranged: "bolt", c1: 0x6366f1, c2: 0x1e1b4b, belly: 0xe0e7ff, body: "biped", wings: true, scale: 1.16 },
+    { id: "darkdrag", name: "Shadow Drake", hp: 260, spd: 0.058, dmg: 1.15, rng: 7.8, ranged: "bolt", c1: 0x1e1b4b, c2: 0x090d16, belly: 0xc084fc, body: "biped", wings: true, spines: true, scale: 1.22 }
+  ],
+  "09. Swamp & Crocs": [
+    { id: "croc", name: "Giant Croc", hp: 265, spd: 0.056, dmg: 1.3, rng: 2.6, c1: 0x15803d, c2: 0x14532d, belly: 0xbbf7d0, body: "croc", spines: true, scale: 1.22 },
+    { id: "allig", name: "Swamp Gator", hp: 245, spd: 0.06, dmg: 1.2, rng: 2.5, c1: 0x3f6212, c2: 0x1a2e05, belly: 0xd9f99d, body: "croc", scale: 1.16 },
+    { id: "basilisk", name: "Basilisk", hp: 280, spd: 0.062, dmg: 1.1, rng: 7.2, ranged: "venom", c1: 0x166534, c2: 0x052e16, belly: 0x86efac, body: "croc", crests: true, scale: 1.24 },
+    { id: "komodo", name: "Komodo Brute", hp: 230, spd: 0.064, dmg: 1.25, rng: 2.4, c1: 0x57534e, c2: 0x1c1917, belly: 0xfef08a, body: "croc", scale: 1.14 },
+    { id: "salamander", name: "Cave Salamander", hp: 250, spd: 0.055, dmg: 1.05, rng: 7.0, ranged: "venom", c1: 0x0d9488, c2: 0x134e4a, belly: 0x5eead4, body: "croc", scale: 1.18 }
+  ],
+  "10. Titans & Giants": [
+    { id: "kong", name: "Titan Kong", hp: 390, spd: 0.05, dmg: 1.65, rng: 2.8, c1: 0x4338ca, c2: 0x1e1b4b, belly: 0xa5b4fc, body: "ape", crests: true, scale: 1.38 },
+    { id: "mammoth", name: "War Mammoth", hp: 440, spd: 0.036, dmg: 1.7, rng: 3.0, c1: 0x6d4c41, c2: 0x3e2723, belly: 0xbcaaa4, body: "quad", tusks: true, scale: 1.38 },
+    { id: "behemoth", name: "Colossus Beast", hp: 460, spd: 0.034, dmg: 1.85, rng: 3.0, c1: 0x57534e, c2: 0x292524, belly: 0xfacc15, body: "quad", armor: true, scale: 1.4 },
+    { id: "minotaur", name: "Minotaur King", hp: 330, spd: 0.06, dmg: 1.5, rng: 2.6, c1: 0x991b1b, c2: 0x450a0a, belly: 0xfca5a5, body: "ape", horn: 2, armor: true, scale: 1.28 },
+    { id: "troll", name: "Mountain Troll", hp: 350, spd: 0.044, dmg: 1.55, rng: 2.7, c1: 0x4d7c0f, c2: 0x1a2e05, belly: 0xd9f99d, body: "ape", spines: true, scale: 1.3 }
+  ],
+  "11. Golems & Stone": [
+    { id: "golem", name: "Lava Golem", hp: 430, spd: 0.038, dmg: 1.75, rng: 2.8, c1: 0x374151, c2: 0x111827, belly: 0xf97316, body: "ape", armor: true, scale: 1.36 },
+    { id: "icegolem", name: "Frost Golem", hp: 410, spd: 0.04, dmg: 1.65, rng: 2.8, c1: 0x38bdf8, c2: 0x0369a1, belly: 0xf0f9ff, body: "ape", armor: true, scale: 1.35 },
+    { id: "rockgolem", name: "Granite Titan", hp: 450, spd: 0.035, dmg: 1.7, rng: 2.9, c1: 0x78716c, c2: 0x292524, belly: 0xd6d3d1, body: "ape", armor: true, scale: 1.38 },
+    { id: "goldgolem", name: "Sun Golem", hp: 420, spd: 0.042, dmg: 1.75, rng: 2.8, c1: 0xca8a04, c2: 0x713f12, belly: 0xfef08a, body: "ape", armor: true, scale: 1.34 },
+    { id: "obsidgolem", name: "Obsidian Brute", hp: 440, spd: 0.036, dmg: 1.8, rng: 2.8, c1: 0x18181b, c2: 0x09090b, belly: 0xef4444, body: "ape", spines: true, scale: 1.36 }
+  ],
+  "12. Mythic Beasts": [
+    { id: "griffin", name: "Royal Griffin", hp: 255, spd: 0.068, dmg: 1.25, rng: 2.5, c1: 0xd97706, c2: 0x451a03, belly: 0xfef3c7, body: "quad", wings: true, scale: 1.2 },
+    { id: "manticore", name: "Manticore", hp: 270, spd: 0.064, dmg: 1.3, rng: 7.4, ranged: "venom", c1: 0xb91c1c, c2: 0x450a0a, belly: 0xfde047, body: "quad", wings: true, scale: 1.22 },
+    { id: "chimera", name: "Chimera Beast", hp: 295, spd: 0.06, dmg: 1.4, rng: 2.6, c1: 0x7e22ce, c2: 0x3b0764, belly: 0xfbbf24, body: "quad", horn: 2, mane: true, scale: 1.24 },
+    { id: "kirin", name: "Storm Kirin", hp: 260, spd: 0.074, dmg: 1.2, rng: 7.8, ranged: "bolt", c1: 0xf8fafc, c2: 0x0284c7, belly: 0xfef08a, body: "quad", horn: 1, crests: true, scale: 1.18 },
+    { id: "pegasus", name: "Sky Pegasus", hp: 235, spd: 0.076, dmg: 1.15, rng: 2.4, c1: 0xffffff, c2: 0xcbd5e1, belly: 0xfef9c3, body: "quad", wings: true, scale: 1.15 }
+  ],
+  "13. Arctic & Ice": [
+    { id: "walrus", name: "Tusk Walrus", hp: 310, spd: 0.045, dmg: 1.25, rng: 2.5, c1: 0x7c2d12, c2: 0x431407, belly: 0xfed7aa, body: "croc", tusks: true, scale: 1.2 },
+    { id: "yeti", name: "Snow Yeti", hp: 360, spd: 0.048, dmg: 1.55, rng: 2.7, c1: 0xe0f2fe, c2: 0x38bdf8, belly: 0xffffff, body: "ape", crests: true, scale: 1.32 },
+    { id: "icewolf", name: "Frost Wolf", hp: 205, spd: 0.082, dmg: 1.1, rng: 2.2, c1: 0x7dd3fc, c2: 0x0369a1, belly: 0xf0f9ff, body: "quad", scale: 1.08 },
+    { id: "moose", name: "Antler Moose", hp: 285, spd: 0.062, dmg: 1.25, rng: 2.5, c1: 0x78350f, c2: 0x451a03, belly: 0xd6d3d1, body: "quad", horn: 2, scale: 1.2 },
+    { id: "penguin", name: "Giant Penguin", hp: 220, spd: 0.066, dmg: 1.15, rng: 2.2, c1: 0x0f172a, c2: 0x1e293b, belly: 0xffffff, body: "biped", scale: 1.06 }
+  ],
+  "14. Desert Raiders": [
+    { id: "sandwyrm", name: "Dune Stalker", hp: 275, spd: 0.066, dmg: 1.3, rng: 2.5, c1: 0xd97706, c2: 0x92400e, belly: 0xfef3c7, body: "croc", spines: true, scale: 1.22 },
+    { id: "scorp", name: "Scorpion Brute", hp: 265, spd: 0.064, dmg: 1.25, rng: 7.2, ranged: "venom", c1: 0xb45309, c2: 0x451a03, belly: 0xfde047, body: "quad", armor: true, scale: 1.18 },
+    { id: "hyena2", name: "Sand Hyena", hp: 195, spd: 0.08, dmg: 1.05, rng: 2.2, c1: 0xeab308, c2: 0x713f12, belly: 0xfef9c3, body: "quad", scale: 1.05 },
+    { id: "oryx", name: "Horned Oryx", hp: 245, spd: 0.072, dmg: 1.2, rng: 2.4, c1: 0xf5f5f4, c2: 0x57534e, belly: 0xffffff, body: "quad", horn: 2, scale: 1.12 },
+    { id: "lizard", name: "Sun Basilisk", hp: 225, spd: 0.07, dmg: 1.15, rng: 2.3, c1: 0xea580c, c2: 0x9a3412, belly: 0xfef08a, body: "croc", crests: true, scale: 1.1 }
+  ],
+  "15. Shell & Armor": [
+    { id: "turtle", name: "Shell Titan", hp: 400, spd: 0.035, dmg: 1.25, rng: 2.5, c1: 0x047857, c2: 0x064e3b, belly: 0x6ee7b7, body: "quad", armor: true, scale: 1.25 },
+    { id: "armadillo", name: "War Armadillo", hp: 290, spd: 0.056, dmg: 1.2, rng: 2.4, c1: 0xa16207, c2: 0x422006, belly: 0xfde68a, body: "quad", armor: true, scale: 1.14 },
+    { id: "pangolin", name: "Scale Pangolin", hp: 275, spd: 0.054, dmg: 1.2, rng: 2.4, c1: 0x78716c, c2: 0x292524, belly: 0xe7e5e4, body: "quad", armor: true, scale: 1.12 },
+    { id: "crab", name: "Claw Crab", hp: 310, spd: 0.048, dmg: 1.35, rng: 2.4, c1: 0xdc2626, c2: 0x7f1d1d, belly: 0xfca5a5, body: "quad", armor: true, scale: 1.16 },
+    { id: "beetle", name: "Rhino Beetle", hp: 320, spd: 0.05, dmg: 1.35, rng: 2.5, c1: 0x1e1b4b, c2: 0x090d16, belly: 0x818cf8, body: "quad", horn: 1, armor: true, scale: 1.18 }
+  ],
+  "16. Venom & Toxic": [
+    { id: "venomrex", name: "Toxin Rex", hp: 285, spd: 0.058, dmg: 1.2, rng: 7.4, ranged: "venom", c1: 0x16a34a, c2: 0x14532d, belly: 0xbef264, body: "biped", spines: true, scale: 1.24 },
+    { id: "viper", name: "Viper Drake", hp: 210, spd: 0.072, dmg: 1.05, rng: 7.5, ranged: "venom", c1: 0x65a30d, c2: 0x1a2e05, belly: 0xd9f99d, body: "biped", wings: true, scale: 1.12 },
+    { id: "toad", name: "Venom Toad", hp: 270, spd: 0.046, dmg: 1.15, rng: 6.8, ranged: "venom", c1: 0x15803d, c2: 0x052e16, belly: 0x86efac, body: "quad", scale: 1.14 },
+    { id: "spider", name: "Venom Stalker", hp: 225, spd: 0.078, dmg: 1.2, rng: 2.3, c1: 0x3b0764, c2: 0x090d16, belly: 0xc084fc, body: "quad", scale: 1.1 },
+    { id: "hydra", name: "Acid Hydra", hp: 310, spd: 0.05, dmg: 1.2, rng: 7.6, ranged: "venom", c1: 0x0d9488, c2: 0x042f2e, belly: 0x99f6e4, body: "biped", crests: true, scale: 1.26 }
+  ],
+  "17. Thunder & Shock": [
+    { id: "volt", name: "Volt Beast", hp: 235, spd: 0.074, dmg: 1.1, rng: 7.8, ranged: "bolt", c1: 0x2563eb, c2: 0x1e3a8a, belly: 0xfef08a, body: "quad", crests: true, scale: 1.15 },
+    { id: "spark", name: "Spark Ape", hp: 280, spd: 0.062, dmg: 1.35, rng: 2.5, c1: 0x4f46e5, c2: 0x1e1b4b, belly: 0xfef08a, body: "ape", crests: true, scale: 1.2 },
+    { id: "arc", name: "Arc Raptor", hp: 185, spd: 0.086, dmg: 1.0, rng: 2.2, c1: 0x0284c7, c2: 0x0c4a6e, belly: 0xfef08a, body: "biped", scale: 1.02 },
+    { id: "tesla", name: "Tesla Mammoth", hp: 410, spd: 0.04, dmg: 1.45, rng: 7.6, ranged: "bolt", c1: 0x1d4ed8, c2: 0x172554, belly: 0xfef08a, body: "quad", tusks: true, scale: 1.34 },
+    { id: "shock", name: "Shock Croc", hp: 255, spd: 0.06, dmg: 1.25, rng: 2.6, c1: 0x0369a1, c2: 0x082f49, belly: 0xfef08a, body: "croc", scale: 1.18 }
+  ],
+  "18. Shadow & Void": [
+    { id: "void", name: "Void Stalker", hp: 250, spd: 0.072, dmg: 1.25, rng: 2.4, c1: 0x18181b, c2: 0x09090b, belly: 0xa855f7, body: "quad", scale: 1.15 },
+    { id: "night", name: "Night Rex", hp: 305, spd: 0.058, dmg: 1.45, rng: 2.6, c1: 0x1e1b4b, c2: 0x090d16, belly: 0xc084fc, body: "biped", spines: true, scale: 1.26 },
+    { id: "shade", name: "Shade Kong", hp: 340, spd: 0.054, dmg: 1.55, rng: 2.7, c1: 0x2e1065, c2: 0x090d16, belly: 0xe879f9, body: "ape", scale: 1.3 },
+    { id: "phantom", name: "Phantom Drake", hp: 245, spd: 0.062, dmg: 1.1, rng: 8.0, ranged: "bolt", c1: 0x312e81, c2: 0x090d16, belly: 0x818cf8, body: "biped", wings: true, scale: 1.2 },
+    { id: "eclipse", name: "Eclipse Wolf", hp: 220, spd: 0.08, dmg: 1.15, rng: 2.2, c1: 0x27272a, c2: 0x09090b, belly: 0xf97316, body: "quad", scale: 1.1 }
+  ],
+  "19. Jungle Predators": [
+    { id: "python", name: "Giant Python", hp: 250, spd: 0.058, dmg: 1.25, rng: 2.5, c1: 0x166534, c2: 0x3f2e09, belly: 0xfef08a, body: "croc", scale: 1.18 },
+    { id: "tapir", name: "Jungle Tapir", hp: 260, spd: 0.056, dmg: 1.2, rng: 2.4, c1: 0x334155, c2: 0x0f172a, belly: 0xf8fafc, body: "quad", tusks: true, scale: 1.15 },
+    { id: "cassowary", name: "Cassowary", hp: 205, spd: 0.082, dmg: 1.15, rng: 2.2, c1: 0x090d16, c2: 0x1e293b, belly: 0x0284c7, body: "biped", crests: true, scale: 1.08 },
+    { id: "leopard", name: "Cloud Leopard", hp: 200, spd: 0.08, dmg: 1.1, rng: 2.2, c1: 0xd97706, c2: 0x451a03, belly: 0xfef3c7, body: "quad", scale: 1.06 },
+    { id: "sloth", name: "Giant Sloth", hp: 310, spd: 0.042, dmg: 1.35, rng: 2.5, c1: 0x78716c, c2: 0x44403c, belly: 0xd6d3d1, body: "ape", scale: 1.22 }
+  ],
+  "20. Savanna Herd": [
+    { id: "zebra", name: "War Zebra", hp: 225, spd: 0.076, dmg: 1.1, rng: 2.3, c1: 0xf8fafc, c2: 0x0f172a, belly: 0xffffff, body: "quad", scale: 1.1 },
+    { id: "gnu", name: "Wildebeest", hp: 275, spd: 0.066, dmg: 1.2, rng: 2.4, c1: 0x475569, c2: 0x1e293b, belly: 0x94a3b8, body: "quad", horn: 2, scale: 1.16 },
+    { id: "warthog", name: "Savanna Hog", hp: 230, spd: 0.072, dmg: 1.15, rng: 2.3, c1: 0x78716c, c2: 0x292524, belly: 0xd6d3d1, body: "quad", tusks: true, scale: 1.08 },
+    { id: "ostrich", name: "Battle Ostrich", hp: 195, spd: 0.086, dmg: 1.05, rng: 2.2, c1: 0x1e293b, c2: 0x090d16, belly: 0xf8fafc, body: "biped", scale: 1.08 },
+    { id: "eland", name: "Giant Eland", hp: 290, spd: 0.06, dmg: 1.2, rng: 2.5, c1: 0xb45309, c2: 0x78350f, belly: 0xfde68a, body: "quad", horn: 2, scale: 1.2 }
+  ],
+  "21. Ancient Beasts": [
+    { id: "smilodon", name: "Smilodon", hp: 240, spd: 0.076, dmg: 1.3, rng: 2.3, c1: 0xca8a04, c2: 0x713f12, belly: 0xfef08a, body: "quad", tusks: true, scale: 1.14 },
+    { id: "megatherium", name: "Mega Sloth", hp: 350, spd: 0.042, dmg: 1.45, rng: 2.6, c1: 0x57534e, c2: 0x292524, belly: 0xa8a29e, body: "ape", scale: 1.28 },
+    { id: "indri", name: "Indominus Rex", hp: 340, spd: 0.062, dmg: 1.55, rng: 2.7, c1: 0xf1f5f9, c2: 0x94a3b8, belly: 0xffffff, body: "biped", spines: true, scale: 1.32 },
+    { id: "elasmotherium", name: "Giant Unicorn", hp: 335, spd: 0.056, dmg: 1.35, rng: 2.6, c1: 0x451a03, c2: 0x1c1917, belly: 0x92400e, body: "quad", horn: 1, scale: 1.25 },
+    { id: "direbear", name: "Dire Bear", hp: 325, spd: 0.054, dmg: 1.4, rng: 2.5, c1: 0x451a03, c2: 0x090d16, belly: 0x78350f, body: "ape", scale: 1.26 }
+  ],
+  "22. Volcanic & Magma": [
+    { id: "pyrorex", name: "Pyro Rex", hp: 315, spd: 0.056, dmg: 1.35, rng: 7.4, ranged: "fire", c1: 0xef4444, c2: 0x7f1d1d, belly: 0xfef08a, body: "biped", spines: true, scale: 1.28 },
+    { id: "cinder", name: "Cinder Wolf", hp: 215, spd: 0.08, dmg: 1.15, rng: 2.2, c1: 0x292524, c2: 0x9a3412, belly: 0xf97316, body: "quad", scale: 1.1 },
+    { id: "molten", name: "Molten Kong", hp: 385, spd: 0.048, dmg: 1.65, rng: 2.8, c1: 0x1c1917, c2: 0x7c2d12, belly: 0xfb923c, body: "ape", armor: true, scale: 1.36 },
+    { id: "ember", name: "Ember Drake", hp: 245, spd: 0.056, dmg: 1.1, rng: 7.8, ranged: "fire", c1: 0xf97316, c2: 0x450a0a, belly: 0xfef9c3, body: "biped", wings: true, scale: 1.2 },
+    { id: "basalt", name: "Basalt Rhino", hp: 350, spd: 0.056, dmg: 1.35, rng: 2.6, c1: 0x18181b, c2: 0x3f3f46, belly: 0xf97316, body: "quad", horn: 1, armor: true, scale: 1.26 }
+  ],
+  "23. Royal & Armored": [
+    { id: "knight", name: "Plate Gorilla", hp: 330, spd: 0.052, dmg: 1.45, rng: 2.6, c1: 0x94a3b8, c2: 0x334155, belly: 0xe2e8f0, body: "ape", armor: true, scale: 1.25 },
+    { id: "paladin", name: "Sun Lion", hp: 265, spd: 0.068, dmg: 1.3, rng: 2.4, c1: 0xfacc15, c2: 0xb45309, belly: 0xfef9c3, body: "quad", mane: true, armor: true, scale: 1.18 },
+    { id: "vanguard", name: "Vanguard Tricera", hp: 365, spd: 0.05, dmg: 1.4, rng: 2.7, c1: 0x64748b, c2: 0x1e293b, belly: 0xfde047, body: "quad", horn: 3, armor: true, scale: 1.28 },
+    { id: "warden", name: "Warden Bear", hp: 335, spd: 0.05, dmg: 1.4, rng: 2.5, c1: 0x475569, c2: 0x0f172a, belly: 0x38bdf8, body: "ape", armor: true, scale: 1.24 },
+    { id: "champion", name: "Champion Drake", hp: 290, spd: 0.056, dmg: 1.2, rng: 8.0, ranged: "bolt", c1: 0xeab308, c2: 0x1e293b, belly: 0xffffff, body: "biped", wings: true, armor: true, scale: 1.26 }
+  ],
+  "24. Bosses & Legends": [
+    { id: "godrex", name: "Omega T-Rex", hp: 480, spd: 0.054, dmg: 1.85, rng: 2.9, c1: 0xdc2626, c2: 0x111827, belly: 0xfef08a, body: "biped", wings: true, spines: true, scale: 1.45 },
+    { id: "elderdrag", name: "Elder Dragon", hp: 450, spd: 0.054, dmg: 1.45, rng: 8.5, ranged: "fire", c1: 0xb91c1c, c2: 0x450a0a, belly: 0xfde047, body: "biped", wings: true, crests: true, scale: 1.42 },
+    { id: "titankong", name: "Apex Kong", hp: 490, spd: 0.052, dmg: 1.9, rng: 3.0, c1: 0x312e81, c2: 0x090d16, belly: 0xfacc15, body: "ape", armor: true, crests: true, scale: 1.46 },
+    { id: "ancientsp", name: "Leviathan Spino", hp: 470, spd: 0.05, dmg: 1.8, rng: 2.9, c1: 0x0284c7, c2: 0x082f49, belly: 0x7dd3fc, body: "biped", spines: true, scale: 1.44 },
+    { id: "worldgolem", name: "World Golem", hp: 520, spd: 0.036, dmg: 1.95, rng: 3.1, c1: 0x1e293b, c2: 0x090d16, belly: 0xf97316, body: "ape", armor: true, spines: true, scale: 1.48 }
+  ]
+};
+
+const ALL_ANIMALS = {};
+Object.values(CATEGORIES).flat().forEach(a => { ALL_ANIMALS[a.id] = a; });
+
+function makeTex(baseHex, spotHex, count = 160) {
+  const c = document.createElement("canvas");
+  c.width = 256; c.height = 256;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#" + baseHex.toString(16).padStart(6, "0");
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillStyle = "#" + spotHex.toString(16).padStart(6, "0");
+  for (let i = 0; i < count; i++) {
+    const x = ((Math.sin(i * 91.7) * 0.5) + 0.5) * 256;
+    const y = ((Math.cos(i * 47.3) * 0.5) + 0.5) * 256;
+    ctx.beginPath();
+    ctx.arc(x, y, 3 + (i % 8), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+function part(geo, mat, pos, rot = [0, 0, 0], scale = [1, 1, 1]) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(...pos);
+  m.rotation.set(...rot);
+  m.scale.set(...scale);
+  m.castShadow = true;
+  m.receiveShadow = true;
+  return m;
+}
+
+function addEyes(parent, x, y, z, col = 0xffeb3b) {
+  const mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.2 });
+  const g = new THREE.SphereGeometry(0.11, 10, 10);
+  parent.add(part(g, mat, [-x, y, z]), part(g, mat, [x, y, z]));
+}
+
+function buildAnimalMesh(team, cfg) {
+  const root = new THREE.Group();
+  const anim = { legs: [], arms: [], wings: [], jaw: null };
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    map: makeTex(cfg.c1, cfg.c2, 150),
+    roughness: 0.36,
+    metalness: cfg.armor ? 0.45 : 0.14
+  });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: cfg.belly, roughness: 0.5 });
+  const hornMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.22, metalness: 0.15 });
+  const glowMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xf97316, emissiveIntensity: 1.6 });
+
+  if (cfg.body === "biped") {
+    root.add(part(new THREE.SphereGeometry(0.96, 16, 14), bodyMat, [0, 1.52, -0.08], [0.22, 0, 0], [0.9, 0.96, 1.42]));
+    root.add(part(new THREE.SphereGeometry(0.74, 14, 12), bellyMat, [0, 1.3, 0.14], [0.22, 0, 0], [0.76, 0.72, 1.15]));
+    root.add(part(new THREE.ConeGeometry(0.5, 2.1, 12), bodyMat, [0, 1.45, -1.7], [-Math.PI / 2 + 0.15, 0, 0]));
+    root.add(part(new THREE.ConeGeometry(0.28, 1.2, 10), bodyMat, [0, 1.55, -2.85], [-Math.PI / 2 + 0.22, 0, 0]));
+
+    if (cfg.spines) {
+      for (let i = -2; i <= 2; i++) {
+        root.add(part(new THREE.ConeGeometry(0.16, 0.75 - Math.abs(i) * 0.08, 6), glowMat, [0, 2.38, i * 0.38], [-0.2, 0, 0]));
+      }
+    }
+    if (cfg.crests) {
+      root.add(part(new THREE.ConeGeometry(0.16, 0.65, 6), hornMat, [-0.28, 2.75, 0.95], [0.3, 0, 0.25]));
+      root.add(part(new THREE.ConeGeometry(0.16, 0.65, 6), hornMat, [0.28, 2.75, 0.95], [0.3, 0, -0.25]));
+    }
+
+    const head = new THREE.Group();
+    head.position.set(0, 2.36, 1.02);
+    head.add(part(new THREE.BoxGeometry(0.84, 0.58, 1.32), bodyMat, [0, 0.16, 0.25]));
+    head.add(part(new THREE.BoxGeometry(0.68, 0.34, 0.75), bodyMat, [0, 0.08, 0.92]));
+    addEyes(head, 0.35, 0.26, 0.38);
+    const jaw = part(new THREE.BoxGeometry(0.66, 0.22, 1.1), bellyMat, [0, -0.2, 0.22]);
+    head.add(jaw);
+    anim.jaw = jaw;
+    root.add(head);
+
+    if (cfg.wings) {
+      const wingMat = new THREE.MeshStandardMaterial({ color: cfg.belly, emissive: cfg.c1, emissiveIntensity: 0.4, side: THREE.DoubleSide });
+      const wL = new THREE.Group(); wL.position.set(-0.45, 2.1, 0.12);
+      wL.add(part(new THREE.BoxGeometry(2.45, 0.08, 1.25), wingMat, [-1.22, 0, -0.1], [0, 0.15, 0.15]));
+      wL.add(part(new THREE.ConeGeometry(0.14, 0.75, 6), hornMat, [-2.35, 0.12, 0.45], [Math.PI / 2, 0, 0.4]));
+      const wR = new THREE.Group(); wR.position.set(0.45, 2.1, 0.12);
+      wR.add(part(new THREE.BoxGeometry(2.45, 0.08, 1.25), wingMat, [1.22, 0, -0.1], [0, -0.15, -0.15]));
+      wR.add(part(new THREE.ConeGeometry(0.14, 0.75, 6), hornMat, [2.35, 0.12, 0.45], [Math.PI / 2, 0, -0.4]));
+      root.add(wL, wR);
+      anim.wings.push(wL, wR);
+    } else {
+      anim.arms.push(part(new THREE.CylinderGeometry(0.12, 0.1, 0.38, 8), bodyMat, [-0.56, 1.6, 0.74], [0.6, 0, 0.2]));
+      anim.arms.push(part(new THREE.CylinderGeometry(0.12, 0.1, 0.38, 8), bodyMat, [0.56, 1.6, 0.74], [0.6, 0, -0.2]));
+      anim.arms.forEach(a => root.add(a));
+    }
+
+    for (const lx of [-0.52, 0.52]) {
+      const legGroup = new THREE.Group();
+      legGroup.position.set(lx, 0.85, -0.1);
+      legGroup.add(part(new THREE.CylinderGeometry(0.28, 0.22, 0.9, 10), bodyMat, [0, -0.2, 0]));
+      legGroup.add(part(new THREE.BoxGeometry(0.42, 0.22, 0.56), hornMat, [0, -0.72, 0.08]));
+      root.add(legGroup);
+      anim.legs.push(legGroup);
+    }
+  } else if (cfg.body === "ape") {
+    root.add(part(new THREE.SphereGeometry(1.04, 16, 14), bodyMat, [0, 1.56, 0], [0.22, 0, 0], [1.18, 1.06, 0.98]));
+    root.add(part(new THREE.SphereGeometry(0.76, 14, 12), bellyMat, [0, 1.54, 0.36], [0.22, 0, 0], [0.92, 0.82, 0.62]));
+    root.add(part(new THREE.SphereGeometry(0.54, 14, 12), bodyMat, [0, 2.42, 0.42]));
+    root.add(part(new THREE.BoxGeometry(0.58, 0.36, 0.42), bellyMat, [0, 2.34, 0.78]));
+    addEyes(root, 0.22, 2.48, 0.84, 0x67e8f9);
+
+    if (cfg.horn === 2) {
+      root.add(part(new THREE.ConeGeometry(0.15, 0.78, 8), hornMat, [-0.48, 2.75, 0.45], [0.2, 0, 0.55]));
+      root.add(part(new THREE.ConeGeometry(0.15, 0.78, 8), hornMat, [0.48, 2.75, 0.45], [0.2, 0, -0.55]));
+    }
+    if (cfg.armor) {
+      root.add(part(new THREE.BoxGeometry(1.45, 0.42, 1.15), hornMat, [0, 2.05, 0.05], [0.15, 0, 0]));
+    }
+
+    const aL = new THREE.Group(); aL.position.set(-1.18, 1.75, 0.2);
+    aL.add(part(new THREE.CylinderGeometry(0.32, 0.26, 1.35, 10), bodyMat, [0, -0.55, 0.1], [-0.2, 0, 0.15]));
+    aL.add(part(new THREE.SphereGeometry(0.34, 10, 10), bellyMat, [0, -1.22, 0.22]));
+    const aR = new THREE.Group(); aR.position.set(1.18, 1.75, 0.2);
+    aR.add(part(new THREE.CylinderGeometry(0.32, 0.26, 1.35, 10), bodyMat, [0, -0.55, 0.1], [-0.2, 0, -0.15]));
+    aR.add(part(new THREE.SphereGeometry(0.34, 10, 10), bellyMat, [0, -1.22, 0.22]));
+    root.add(aL, aR);
+    anim.arms.push(aL, aR);
+
+    for (const lx of [-0.52, 0.52]) {
+      const l = part(new THREE.CylinderGeometry(0.28, 0.24, 0.75, 10), bodyMat, [lx, 0.58, -0.1]);
+      root.add(l); anim.legs.push(l);
+    }
+  } else {
+    const isCroc = cfg.body === "croc";
+    const len = isCroc ? 1.9 : 1.38;
+    root.add(part(new THREE.CylinderGeometry(0.66, 0.62, len, 12), bodyMat, [0, isCroc ? 0.72 : 1.25, 0], [Math.PI / 2, 0, 0]));
+    if (cfg.mane) {
+      root.add(part(new THREE.SphereGeometry(0.78, 14, 12), new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.82 }), [0, 1.56, 0.82]));
+    }
+    if (cfg.armor) {
+      root.add(part(new THREE.SphereGeometry(0.98, 14, 10), hornMat, [0, 1.48, 0], [0, 0, 0], [1.12, 0.68, 1.38]));
+    }
+    if (cfg.spines) {
+      for (let i = -2; i <= 2; i++) {
+        root.add(part(new THREE.ConeGeometry(0.14, 0.52, 6), glowMat, [0, (isCroc ? 1.3 : 1.95), i * 0.4]));
+      }
+    }
+    root.add(part(new THREE.BoxGeometry(0.74, 0.56, isCroc ? 1.35 : 0.96), bodyMat, [0, isCroc ? 0.85 : 1.55, isCroc ? 1.3 : 1.15]));
+    addEyes(root, 0.28, isCroc ? 1.02 : 1.68, isCroc ? 1.6 : 1.45);
+
+    if (cfg.horn === 1 || cfg.horn === 3) {
+      root.add(part(new THREE.ConeGeometry(0.18, 1.05, 8), hornMat, [0, 1.55, 1.88], [Math.PI / 2 - 0.2, 0, 0]));
+      if (cfg.horn === 3) {
+        root.add(part(new THREE.BoxGeometry(1.18, 0.98, 0.16), bellyMat, [0, 1.85, 0.75], [-0.35, 0, 0]));
+        root.add(part(new THREE.ConeGeometry(0.13, 0.75, 8), hornMat, [-0.42, 1.75, 1.55], [Math.PI / 2 - 0.1, 0, 0]));
+        root.add(part(new THREE.ConeGeometry(0.13, 0.75, 8), hornMat, [0.42, 1.75, 1.55], [Math.PI / 2 - 0.1, 0, 0]));
+      }
+    }
+    if (cfg.tusks) {
+      root.add(part(new THREE.ConeGeometry(0.13, 1.1, 8), hornMat, [-0.46, 1.25, 1.62], [0.65, 0, 0.2]));
+      root.add(part(new THREE.ConeGeometry(0.13, 1.1, 8), hornMat, [0.46, 1.25, 1.62], [0.65, 0, -0.2]));
+    }
+    if (cfg.wings) {
+      const wingMat = new THREE.MeshStandardMaterial({ color: cfg.belly, emissive: cfg.c1, emissiveIntensity: 0.35, side: THREE.DoubleSide });
+      const wL = new THREE.Group(); wL.position.set(-0.55, 1.85, 0.1);
+      wL.add(part(new THREE.BoxGeometry(2.2, 0.08, 1.1), wingMat, [-1.1, 0, 0], [0, 0, 0.15]));
+      const wR = new THREE.Group(); wR.position.set(0.55, 1.85, 0.1);
+      wR.add(part(new THREE.BoxGeometry(2.2, 0.08, 1.1), wingMat, [1.1, 0, 0], [0, 0, -0.15]));
+      root.add(wL, wR);
+      anim.wings.push(wL, wR);
+    }
+
+    root.add(part(new THREE.ConeGeometry(0.26, 1.35, 8), bodyMat, [0, isCroc ? 0.72 : 1.25, -1.42], [-Math.PI / 2 + 0.2, 0, 0]));
+
+    for (const [lx, lz] of [[-0.5, 0.65], [0.5, 0.65], [-0.5, -0.65], [0.5, -0.65]]) {
+      const l = part(new THREE.CylinderGeometry(0.2, 0.18, isCroc ? 0.36 : 0.68, 8), bodyMat, [lx, isCroc ? 0.32 : 0.55, lz]);
+      root.add(l); anim.legs.push(l);
+    }
+  }
+
+  const badge = new THREE.Mesh(
+    new THREE.RingGeometry(1.05, 1.28, 24),
+    new THREE.MeshBasicMaterial({ color: team === 1 ? 0xef4444 : 0x0ea5e9, side: THREE.DoubleSide })
+  );
+  badge.rotation.x = -Math.PI / 2; badge.position.y = 0.02; root.add(badge);
+
+  const hpBar = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.55, 0.16),
+    new THREE.MeshBasicMaterial({ color: 0x22c55e, side: THREE.DoubleSide })
+  );
+  hpBar.position.set(0, 3.35, 0); root.add(hpBar);
+
+  root.scale.setScalar(cfg.scale);
+  return { root, anim, hpBar, bodyMat };
+}
+
+let activeTeam = 1;
+let currentCat = Object.keys(CATEGORIES)[0];
+
+function initUI() {
+  const catRow = document.getElementById("catRow");
+  Object.keys(CATEGORIES).forEach(cat => {
+    const b = document.createElement("button");
+    b.className = "catBtn" + (cat === currentCat ? " active" : "");
+    b.textContent = cat;
+    b.onclick = () => {
+      currentCat = cat;
+      document.querySelectorAll(".catBtn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      renderGrid();
+    };
+    catRow.appendChild(b);
+  });
+  renderGrid();
+}
+
+function renderGrid() {
+  const grid = document.getElementById("animalGrid");
+  grid.innerHTML = "";
+  CATEGORIES[currentCat].forEach(a => {
+    const card = document.createElement("div");
+    card.className = "aniCard";
+    card.innerHTML = `<div class="aniName">${a.name}</div><div class="aniStat">HP ${a.hp} • ${a.ranged ? a.ranged.toUpperCase() : "MELEE"}</div>`;
+    card.onclick = () => spawnBeast(activeTeam, a.id);
+    grid.appendChild(card);
+  });
+}
+
+window.selectTeam = function(t) {
+  activeTeam = t;
+  document.getElementById("btnT1").classList.toggle("active", t === 1);
+  document.getElementById("btnT2").classList.toggle("active", t === 2);
+};
+
+window.toggleDrawer = function(mode) {
+  document.getElementById("animalDrawer").classList.toggle("show", mode === "animals");
+  document.getElementById("groundDrawer").classList.toggle("show", mode === "grounds");
+  document.getElementById("tabAnimals").classList.toggle("open", mode === "animals");
+  document.getElementById("tabGrounds").classList.toggle("open", mode === "grounds");
+};
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xd6cfc7);
+scene.fog = new THREE.FogExp2(0xd6cfc7, 0.009);
+
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 220);
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+scene.add(new THREE.HemisphereLight(0xf8fafc, 0x475569, 0.9));
+const sun = new THREE.DirectionalLight(0xfff7ed, 2.2);
+sun.position.set(12, 26, 14);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -16; sun.shadow.camera.right = 16;
+sun.shadow.camera.top = 16; sun.shadow.camera.bottom = -16;
+scene.add(sun);
+const rimLight = new THREE.DirectionalLight(0x93c5fd, 0.85);
+rimLight.position.set(-14, 12, -12);
+scene.add(rimLight);
+
+let yaw = 0.0, pitch = 0.72, dist = 24, lookY = -1.2;
+let dragMode = null, p0 = { x: 0, y: 0 }, d0 = 0;
+
+function updateCam() {
+  camera.position.set(
+    Math.sin(yaw) * Math.cos(pitch) * dist,
+    Math.max(5, Math.sin(pitch) * dist),
+    Math.cos(yaw) * Math.cos(pitch) * dist
+  );
+  camera.lookAt(0, lookY, 0);
+}
+updateCam();
+window.resetCam = () => { yaw = 0.0; pitch = 0.72; dist = 24; lookY = -1.2; updateCam(); };
+
+renderer.domElement.addEventListener("touchstart", e => {
+  if (e.touches.length === 1) { dragMode = "rot"; p0 = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }
+  else if (e.touches.length === 2) { dragMode = "zoom"; d0 = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY); }
+});
+renderer.domElement.addEventListener("touchmove", e => {
+  if (dragMode === "rot" && e.touches.length === 1) {
+    yaw -= (e.touches[0].clientX - p0.x) * 0.008;
+    pitch = Math.max(0.25, Math.min(1.32, pitch + (e.touches[0].clientY - p0.y) * 0.007));
+    p0 = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+    updateCam();
+  } else if (dragMode === "zoom" && e.touches.length === 2) {
+    const d1 = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    dist = Math.max(12, Math.min(42, dist - (d1 - d0) * 0.05));
+    d0 = d1;
+    updateCam();
+  }
+});
+renderer.domElement.addEventListener("touchend", () => { dragMode = null; });
+
+const islandGroup = new THREE.Group();
+const topTex = makeTex(0x69b33a, 0x4d8c27, 240); topTex.repeat.set(3, 3);
+const rockTex = makeTex(0x8d8275, 0x5c5349, 200); rockTex.repeat.set(4, 2);
+const topMat = new THREE.MeshStandardMaterial({ map: topTex, roughness: 0.8 });
+const rockMat = new THREE.MeshStandardMaterial({ map: rockTex, roughness: 0.9 });
+
+const topSlab = new THREE.Mesh(new THREE.BoxGeometry(18, 0.7, 18), topMat);
+topSlab.position.y = -0.35; topSlab.receiveShadow = true; islandGroup.add(topSlab);
+
+const underRock = new THREE.Mesh(new THREE.BoxGeometry(17.2, 2.2, 17.2), rockMat);
+underRock.position.y = -1.75; underRock.castShadow = true; underRock.receiveShadow = true; islandGroup.add(underRock);
+
+const boulderGeo = new THREE.DodecahedronGeometry(0.95, 0);
+for (let i = -8.5; i <= 8.5; i += 2) {
+  for (const ez of [-9.0, 9.0]) {
+    const b = new THREE.Mesh(boulderGeo, rockMat);
+    b.position.set(i + Math.sin(i) * 0.25, -0.45, ez);
+    b.scale.set(1.2, 0.75, 0.85); b.castShadow = true; b.receiveShadow = true; islandGroup.add(b);
+  }
+  for (const ex of [-9.0, 9.0]) {
+    const b = new THREE.Mesh(boulderGeo, rockMat);
+    b.position.set(ex, -0.45, i + Math.cos(i) * 0.25);
+    b.scale.set(0.85, 0.75, 1.2); b.castShadow = true; b.receiveShadow = true; islandGroup.add(b);
+  }
+}
+scene.add(islandGroup);
+
+const themes = {
+  grass:    { sky: 0xd6cfc7, top: [0x69b33a, 0x4d8c27], rock: [0x8d8275, 0x5c5349] },
+  jurassic: { sky: 0xcbe4d4, top: [0x3f9b4c, 0x266b32], rock: [0x6e6558, 0x474036] },
+  devil:    { sky: 0x2b1d24, top: [0x2f2b33, 0xd9381e], rock: [0x1f1a21, 0x5c1910] },
+  desert:   { sky: 0xead7b7, top: [0xd99b4e, 0xb87a32], rock: [0x9e6b3b, 0x6e4723] },
+  atlantis: { sky: 0xb7dce8, top: [0x3b8ea5, 0x246a73], rock: [0x6b8e9b, 0x43616c] }
+};
+
+window.setGround = function(name, btn) {
+  const th = themes[name];
+  scene.background.setHex(th.sky); scene.fog.color.setHex(th.sky);
+  topMat.map = makeTex(th.top[0], th.top[1], 220); topMat.map.repeat.set(3, 3); topMat.needsUpdate = true;
+  rockMat.map = makeTex(th.rock[0], th.rock[1], 190); rockMat.map.repeat.set(4, 2); rockMat.needsUpdate = true;
+  document.querySelectorAll(".gBtn").forEach(b => b.classList.remove("active"));
+  if (btn) btn.classList.add("active");
+};
+
+let units = [], shots = [], sparks = [], battleActive = false;
+
+function addSpark(pos, color) {
+  for (let i = 0; i < 6; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), new THREE.MeshBasicMaterial({ color }));
+    m.position.copy(pos); m.position.y += 1.4;
+    scene.add(m);
+    sparks.push({ m, vx: (Math.random() - 0.5) * 0.24, vy: 0.12 + Math.random() * 0.16, vz: (Math.random() - 0.5) * 0.24, life: 18 });
+  }
+}
+
+function spawnBeast(team, id) {
+  const cfg = ALL_ANIMALS[id] || ALL_ANIMALS.trex;
+  const { root, anim, hpBar, bodyMat } = buildAnimalMesh(team, cfg);
+  root.position.set(
+    team === 1 ? -5.8 + (Math.random() - 0.5) * 2.4 : 5.8 + (Math.random() - 0.5) * 2.4,
+    0,
+    (Math.random() - 0.5) * 12
+  );
+  scene.add(root);
+  units.push({ team, cfg, root, anim, hpBar, bodyMat, maxHp: cfg.hp, hp: cfg.hp, cd: 0, flash: 0 });
+  updateHud();
+}
+
+window.clearAll = () => {
+  units.forEach(u => scene.remove(u.root));
+  shots.forEach(s => scene.remove(s.m));
+  sparks.forEach(p => scene.remove(p.m));
+  units = []; shots = []; sparks = [];
+  updateHud();
+};
+
+window.demoBattle = () => {
+  clearAll();
+  ["trex", "firedrag", "lion", "mammoth", "croc", "griffin"].forEach(id => spawnBeast(1, id));
+  ["rhino", "icedrag", "kong", "tricera", "golem", "fenrir"].forEach(id => spawnBeast(2, id));
+};
+
+window.toggleBattle = () => {
+  battleActive = !battleActive;
+  const btn = document.getElementById("startBtn");
+  btn.textContent = battleActive ? "PAUSE" : "START";
+  btn.classList.toggle("running", battleActive);
+};
+
+function updateHud() {
+  const c1 = units.filter(u => u.team === 1 && u.hp > 0).length;
+  const c2 = units.filter(u => u.team === 2 && u.hp > 0).length;
+  document.getElementById("counts").textContent = `Team 1: ${c1} | Team 2: ${c2}`;
+}
+
+function loop(t = 0) {
+  requestAnimationFrame(loop);
+
+  for (const u of units) {
+    if (u.hp <= 0) continue;
+    u.hpBar.lookAt(camera.position);
+    u.hpBar.scale.x = Math.max(0.01, u.hp / u.maxHp);
+
+    if (u.flash > 0) {
+      u.flash--;
+      u.bodyMat.emissive.setHex(u.flash > 0 ? 0xffffff : 0x000000);
+      u.bodyMat.emissiveIntensity = u.flash > 0 ? 0.55 : 0;
+    }
+
+    if (u.anim.wings.length === 2) {
+      const fl = Math.sin(t * 0.016) * 0.42;
+      u.anim.wings[0].rotation.z = fl; u.anim.wings[1].rotation.z = -fl;
+      u.root.position.y = 0.25 + Math.sin(t * 0.01) * 0.15;
+    }
+
+    if (!battleActive) continue;
+    if (u.cd > 0) u.cd--;
+
+    let best = null, minD = 999;
+    for (const o of units) {
+      if (o.team !== u.team && o.hp > 0) {
+        const d = u.root.position.distanceTo(o.root.position);
+        if (d < minD) { minD = d; best = o; }
+      }
+    }
+
+    if (best) {
+      const dx = best.root.position.x - u.root.position.x, dz = best.root.position.z - u.root.position.z;
+      u.root.rotation.y = Math.atan2(dx, dz);
+
+      if (minD > u.cfg.rng) {
+        u.root.position.x += (dx / minD) * u.cfg.spd;
+        u.root.position.z += (dz / minD) * u.cfg.spd;
+        const sw = Math.sin(t * 0.016) * 0.45;
+        u.anim.legs.forEach((l, i) => { l.rotation.x = i % 2 === 0 ? sw : -sw; });
+      } else {
+        if (u.anim.jaw) u.anim.jaw.rotation.x = Math.abs(Math.sin(t * 0.025)) * 0.45;
+        if (u.anim.arms.length === 2) {
+          const sl = Math.sin(t * 0.025) * 0.7;
+          u.anim.arms[0].rotation.x = -0.3 + sl; u.anim.arms[1].rotation.x = -0.3 - sl;
+        }
+        if (u.cfg.ranged && u.cd === 0) {
+          const colMap = { fire: 0xff6b00, ice: 0x38bdf8, bolt: 0xfef08a, venom: 0x4ade80 };
+          const col = colMap[u.cfg.ranged] || 0xff9500;
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.32), new THREE.MeshBasicMaterial({ color: col }));
+          m.position.copy(u.root.position).add(new THREE.Vector3(0, 2.2, 0)); scene.add(m);
+          shots.push({ m, team: u.team, col, vx: (dx / minD) * 0.28, vz: (dz / minD) * 0.28, life: 55 });
+          u.cd = 42;
+        } else if (!u.cfg.ranged) {
+          best.hp -= u.cfg.dmg;
+          if (Math.random() < 0.14) { best.flash = 4; addSpark(best.root.position, 0xfef08a); }
+        }
+      }
+    }
+
+    u.root.position.x = Math.max(-7.8, Math.min(7.8, u.root.position.x));
+    u.root.position.z = Math.max(-7.8, Math.min(7.8, u.root.position.z));
+  }
+
+  if (battleActive) {
+    shots = shots.filter(s => {
+      s.m.position.x += s.vx; s.m.position.z += s.vz; s.life--;
+      for (const u of units) {
+        if (u.team !== s.team && u.hp > 0 && u.root.position.distanceTo(s.m.position) < 2.2) {
+          u.hp -= 26; u.flash = 6; addSpark(u.root.position, s.col);
+          scene.remove(s.m); return false;
+        }
+      }
+      if (s.life <= 0) { scene.remove(s.m); return false; }
+      return true;
+    });
+  }
+
+  sparks = sparks.filter(p => {
+    p.m.position.x += p.vx; p.m.position.y += p.vy; p.m.position.z += p.vz; p.vy -= 0.015; p.life--;
+    if (p.life <= 0) { scene.remove(p.m); return false; }
+    return true;
+  });
+
+  const before = units.length;
+  units = units.filter(u => {
+    if (u.hp <= 0) { addSpark(u.root.position, 0xef4444); scene.remove(u.root); return false; }
+    return true;
+  });
+  if (units.length !== before) updateHud();
+
+  renderer.render(scene, camera);
+}
+
+initUI();
+demoBattle();
+loop();
+</script>
+</body>
+</html>
